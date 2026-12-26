@@ -1,7 +1,5 @@
 # Legal Monitor (Local Municipality • Hungary • EU)
 
-> **AI-Generated Software Notice:** This codebase, architecture, test suite, and documentation were generated and iteratively refined with AI assistance. Always verify legal summaries against the linked official primary sources.
-
 Automated multi-channel legal and public consultation monitoring system built with an isolated `core/`, `cloud_adc/`, and `local_ai/` architecture. It tracks configurable local municipal decrees, council agendas, active public consultations, Hungarian Official Gazette (Magyar Közlöny) issues, and EUR-Lex acts over a rolling 7-day window.
 
 ## Repository Structure
@@ -59,6 +57,8 @@ Automated multi-channel legal and public consultation monitoring system built wi
 - [Felhasználói Kézikönyv (Magyar)](USER_GUIDE_HU.md)
 - [Model & Runtime Configuration](modelfile.md)
 
-## License
+## License & Notice
 
 This project is licensed under the [MIT License](LICENSE).
+
+> **AI-Generated Software Notice:** This codebase, architecture, test suite, and documentation were generated and iteratively refined with AI assistance. In accordance with the MIT License, the software is provided "as is", without warranty of any kind. Always verify legal summaries against the linked official primary sources.
