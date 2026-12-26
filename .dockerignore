@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+db/
+output/
+RAG/
+watchlist.txt
+__pycache__/
+*.pyc
+*.sqlite
+*.sqlite3
+*.log
+.pytest_cache/
