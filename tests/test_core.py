@@ -4,10 +4,11 @@ from datetime import datetime
 from pathlib import Path
 from core.filters import is_empty_effective_note, is_noise_document, trim_at_word
 from core.link_validator import is_allowed_url, normalize_eurlex_url
-from core.collectors.hungary import detect_issuer, parse_hu_date, parse_kozlony_toc, select_issue_items
+from core.collectors.eu_lex import classify_caselaw, extract_eu_date
+from core.collectors.hungary import _find_act_excerpt, detect_issuer, parse_hu_date, parse_kozlony_toc, select_issue_items
 from core.collectors.municipality import classify_meeting_window, extract_agenda_items, extract_consultation_deadline
 from core.state_store import init_state_db, mark_processed, should_process
-from local_ai.pipeline import _clean_llm_body, render_local_markdown
+from local_ai.pipeline import _build_term_hints, _clean_llm_body, _detect_authority_hu, render_local_markdown
 
 class TestCore(unittest.TestCase):
     def test_domain_whitelist(self):
@@ -31,7 +32,7 @@ class TestCore(unittest.TestCase):
         self.assertTrue(noisy)
         clean, _ = is_noise_document({"source_level": "EU", "title": "CELEX:52026PC1184: Proposal for a Regulation", "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:52026PC1184"})
         self.assertFalse(clean)
-        self.assertTrue(is_noise_document({"source_level": "EU", "title": "CELEX:62024CJ0553", "url": "https://eur-lex.europa.eu/legal-content/HU/TXT/?uri=CELEX:62024CJ0553"})[0])
+        self.assertFalse(is_noise_document({"source_level": "EU", "title": "CELEX:62024CJ0553", "url": "https://eur-lex.europa.eu/legal-content/HU/TXT/?uri=CELEX:62024CJ0553"})[0])
         self.assertTrue(is_noise_document({"source_level": "EU", "title": "OJ:C:2016:156:FULL", "url": "https://eur-lex.europa.eu/legal-content/HU/TXT/?uri=OJ:C:2016:156:FULL"})[0])
 
     def test_kozlony_toc_priority_and_body_stop(self):
@@ -79,6 +80,8 @@ class TestCore(unittest.TestCase):
             self.assertEqual(should_process(conn, "h1", "ENACTED"), (True, True))
             mark_processed(conn, "h1", "HUNGARY", "KIHIRDETVE", "Törvény", "https://magyarkozlony.hu/1")
             self.assertEqual(should_process(conn, "h1", "ENACTED"), (False, False))
+            mark_processed(conn, "eu1", "EU", "PROCEEDING", "Folyamatban", "https://eur-lex.europa.eu/p")
+            self.assertEqual(should_process(conn, "eu1", "JUDGMENT"), (True, True))
             conn.close()
 
     def test_local_markdown_render(self):
@@ -150,6 +153,49 @@ class TestCore(unittest.TestCase):
         md_koz = _render_kozlony_issue_group("Magyar Közlöny 2026. évi 199. szám", [item_empty])
         self.assertIn("### Magyar Közlöny 2026. évi 199. szám\n", md_koz)
         self.assertIn("- **Hatálybalépés:** 2027. január 1.", md_koz)
+
+    def test_eu_caselaw_and_kozlony_excerpt_and_footer(self):
+        self.assertEqual(classify_caselaw("https://eur-lex.europa.eu/legal-content/HU/TXT/?uri=CELEX:62024CJ0553", "Ítélet")[0], "JUDGMENT")
+        self.assertEqual(classify_caselaw("https://eur-lex.europa.eu/legal-content/HU/TXT/?uri=CELEX:62025CC0123", "Főtanácsnoki indítvány")[0], "PROCEEDING")
+        self.assertEqual(_detect_authority_hu({"source_level": "EU", "stage": "JUDGMENT", "title": "CELEX:62024CJ0553: A Bíróság ítélete", "url": "https://eur-lex.europa.eu/legal-content/HU/TXT/?uri=CELEX:62024CJ0553"}), "Európai Unió Bírósága (EUB)")
+        toc_inline = "7/2026. (XII. 22.) PM utasítás A központi előirányzatok felhasználásáról 1/2026. (XII. 22.) OGYM KÁT utasítás Az Oktatási Hivatal működéséről 9100\n"
+        toc_items = parse_kozlony_toc(toc_inline, 2026)
+        self.assertEqual(len(toc_items), 2)
+        self.assertIn("OGYM KÁT", toc_items[1]["act_id"])
+        toc_same_year = "4/2026. (XII. 15.) VTM rendelet A fejezeti előirányzatokról szóló 3/2026. (XI. 26.) VTM rendelet módosításáról 8000\n"
+        self.assertEqual(len(parse_kozlony_toc(toc_same_year, 2026)), 1)
+        long_body = ["759/2026. (XII. 23.) Korm. rendelet " + ("bevezető szöveg " * 95) + "Ez a rendelet 2027. január 1-jén lép hatályba. Példa Név s. k., miniszterelnök"]
+        ex = _find_act_excerpt(long_body, "759/2026. (XII. 23.) Korm. rendelet")
+        self.assertIn("Hatálybalépési rendelkezés:", ex)
+        self.assertIn("2027. január 1-jén lép hatályba", ex)
+        self.assertEqual(_clean_llm_body("- **Rövid tartalmi ismertető:** Ok.\n- **Hatálybalépés / Határidő:** 2026. május 26.", doc_date="2026. december 23.", source_text="Csak módosításról szól."), "- **Rövid tartalmi ismertető:** Ok.")
+        eff_out = _clean_llm_body("- **Rövid tartalmi ismertető:** Ok.\n- **Hatálybalépés / Határidő:** 2027. január 1. (a kihirdetés napjától)", doc_date="2026. december 23.", source_text="2027. január 1-jén lép hatályba.")
+        self.assertIn("2027. január 1.", eff_out)
+        self.assertNotIn("kihirdetés", eff_out)
+        md = render_local_markdown("2026.12.20. – 2026.12.27.", {"LOCAL": [], "HUNGARY_OTHER": [], "EU_DRAFT": ["#### D\n"], "EU_ENACTED": ["#### E\n"], "EU_JUDGMENT": ["#### J\n"], "EU_PROCEEDING": ["#### P\n"]}, {})
+        self.assertIn("EU: 4", md)
+        self.assertIn("### Bírósági ítéletek és végzések", md)
+        self.assertIn("### Folyamatban lévő eljárások", md)
+        self.assertIn("## Kézi futtatás és időzítő-átállítás", md)
+        self.assertIn("legal-monitor-local.timer", md)
+
+    def test_dynamic_hints_and_eu_dates_and_eff_dedup(self):
+        self.assertEqual(extract_eu_date("Ordonnance du 23 décembre 2026."), "2026-12-23")
+        self.assertEqual(extract_eu_date("Order of 22 December 2026."), "2026-12-22")
+        self.assertEqual(extract_eu_date("Beschluss vom 23. Dezember 2026."), "2026-12-23")
+        self.assertEqual(extract_eu_date("A Bíróság határozata, 2026. december 3."), "2026-12-03")
+        self.assertEqual(_build_term_hints("Javaslat az Európai Unió és Ausztrália közötti borkereskedelemről", is_eu=True), "")
+        hint_biocide = _build_term_hints("Ordonnance... Agence européenne des produits chimiques... Référé – Produits biocides", is_eu=True)
+        self.assertIn("végzés", hint_biocide)
+        self.assertIn("Európai Vegyianyag-ügynökség", hint_biocide)
+        self.assertNotIn("WEEE", hint_biocide)
+        ded = _clean_llm_body(
+            "- **Rövid tartalmi ismertető:** Módosítja a finanszírozási szabályokat. A rendelet a kihirdetését követő harmadik napon lép hatályba.\n"
+            "- **Hatálybalépés / Határidő:** A rendelet a kihirdetését követő harmadik napon lép hatályba.",
+            doc_date="2026. december 28.",
+            source_text="A rendelet a kihirdetését követő harmadik napon lép hatályba.",
+        )
+        self.assertEqual(ded.count("harmadik napon lép hatályba"), 1)
 
 if __name__ == "__main__":
     unittest.main()

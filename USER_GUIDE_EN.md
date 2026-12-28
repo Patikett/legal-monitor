@@ -14,7 +14,7 @@
 ## 2. Coverage Rules, Status Tracking & Archiving
 - **Local Municipality:** `[-7, +7]` day window for council meetings (`UPCOMING` vs. `COMPLETED` with itemized agendas and emergency items), plus deadline-aware public consultation tracking.
 - **Hungary:** Rolling 7-day Magyar Közlöny issues grouped by issue number and TOC, with issuer/ministry detection.
-- **European Union:** Only rolling 7-day normative `CELEX:3` (enacted) and `CELEX:5` (proposals) items, excluding corrigenda and individual appointments.
+- **European Union:** Only rolling 7-day normative `CELEX:3` (enacted), `CELEX:5` (proposals), and `CELEX:6` (CJEU judgments, orders, and pending proceedings) items, excluding corrigenda and individual appointments.
 - **Status Transitions & RAG:** Processed items are chunked into `RAG/legal_rag.sqlite` and archived in `RAG/archive/`. Items previously logged as drafts (`DRAFT`) automatically reappear when enacted (`ENACTED`).
 
 ## 3. Verification, Scheduling & License

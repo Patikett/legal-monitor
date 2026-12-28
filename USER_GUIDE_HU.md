@@ -14,7 +14,7 @@
 ## 2. Szabályok, státuszkövetés és archiválás
 - **Helyi önkormányzat:** `[-7 nap, +7 nap]` ablak a testületi ülésekhez (`TERVEZETT (Jövőbeni ülés)` vs. `LEZAJLOTT` státusz, tételes napirendi pontok és sürgősségi indítványok), valamint határidő-tudatos társadalmi egyeztetés-figyelés.
 - **Magyarország:** A Magyar Közlöny elmúlt 7 napi lapszámai tartalomjegyzék alapján csoportosítva, pontos kibocsátó/minisztérium azonosítással.
-- **Európai Unió:** Kizárólag az elmúlt 7 nap normatív `CELEX:3` (kihirdetett) és `CELEX:5` (tervezet) tételei, formai helyesbítések és egyedi kinevezések nélkül.
+- **Európai Unió:** Kizárólag az elmúlt 7 nap normatív `CELEX:3` (kihirdetett), `CELEX:5` (tervezet), valamint `CELEX:6` (Európai Unió Bírósága – ítéletek, végzések és folyamatban lévő eljárások) tételei, formai helyesbítések és egyedi kinevezések nélkül.
 - **Státuszváltás és RAG:** A dokumentumok a `RAG/legal_rag.sqlite` vektoros adatbázisba és a `RAG/archive/` mappába mentődnek. Ha egy tervezet (`DRAFT`) később kihirdetett (`ENACTED`) állapotba lép, automatikusan újra megjelenik.
 
 ## 3. Ellenőrzés, ütemezés és licenc

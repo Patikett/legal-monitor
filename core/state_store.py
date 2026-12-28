@@ -1,9 +1,9 @@
-import sqlite3
+import re, sqlite3
 from datetime import datetime
 from pathlib import Path
 
-DRAFT_STATES = {"DRAFT", "TERVEZET_EGYEZTETES", "TORVENYJAVASLAT", "UPCOMING"}
-ENACTED_STATES = {"ENACTED", "KIHIRDETVE", "HATALYBA_LEPETT", "COMPLETED", "LEZAJLOTT"}
+DRAFT_STATES = {"DRAFT", "TERVEZET_EGYEZTETES", "TORVENYJAVASLAT", "UPCOMING", "PROCEEDING"}
+ENACTED_STATES = {"ENACTED", "KIHIRDETVE", "HATALYBA_LEPETT", "COMPLETED", "LEZAJLOTT", "JUDGMENT"}
 
 def infer_stage(doc: dict) -> str:
     explicit = (doc.get("stage") or "").strip().upper()
@@ -15,6 +15,12 @@ def infer_stage(doc: dict) -> str:
     issue = (doc.get("issue_label") or "").lower()
     if "egyeztetes.kormany.hu" in url:
         return "DRAFT"
+    cm = re.search(r"celex:6\d{4}([a-z]{1,2})\d+", f"{url} {title}", re.I)
+    if cm:
+        code = cm.group(1).upper()
+        if code in {"CC", "CN", "CP", "TN", "TP", "CV", "CB", "C"}:
+            return "PROCEEDING"
+        return "JUDGMENT"
     if any(k in (title + " " + sec + " " + issue) for k in ("tervezet", "proposal", "com-tervezet", "egyeztetés", "jövőbeni")):
         return "DRAFT"
     return "ENACTED"

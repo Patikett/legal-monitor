@@ -12,7 +12,7 @@ Automated multi-channel legal and public consultation monitoring system built wi
     │   └── collectors/
     │       ├── municipality.py     # Configurable local decrees, active consultations, itemized council agendas
     │       ├── hungary.py          # 7-day Magyar Közlöny TOC parser with normative priority & gov consultations
-    │       └── eu_lex.py           # EUR-Lex RSS collector (CELEX 3/5) with verified HU/EN TXT links
+    │       └── eu_lex.py           # EUR-Lex RSS collector (CELEX 3/5/6 (incl. CJEU rulings & proceedings)) with verified HU/EN TXT links
     ├── cloud_adc/                  # Cloud Vertex AI (ADC) branch – fully isolated
     │   ├── agents/                 # Prompt templates and Pydantic output schemas
     │   ├── orchestrator.py         # Async Vertex AI pipeline + deterministic Markdown renderer

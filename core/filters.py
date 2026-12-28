@@ -1,7 +1,7 @@
 import re
 
 CORRIGENDUM_RE = re.compile(r"(?:R\(\d{2}\)|\bcorrigendum\b|helyesbítés|rectificatif)", re.I)
-EU_VALID_CELEX_RE = re.compile(r"CELEX:[35]\d{4}", re.I)
+EU_VALID_CELEX_RE = re.compile(r"CELEX:[356]\d{4}", re.I)
 EU_APPOINTMENT_RE = re.compile(
     r"(?:hivatalának\s+betöltéséről|tagja\s+kinevezéséről|póttagja\s+kinevezéséről|"
     r"igazgatótanácsa\s+egy\s+.+?\s+tagja|tanácsadó\s+bizottság\s+egy\s+.+?\s+(?:tagja|póttagja)|"
@@ -36,5 +36,5 @@ def is_noise_document(doc: dict) -> tuple[bool, str]:
         if EU_APPOINTMENT_RE.search(title):
             return True, "EU egyedi szemelyi kinevezes"
         if not EU_VALID_CELEX_RE.search(f"{url} {title}"):
-            return True, "Nem normativ EU jogszabaly vagy tervezet"
+            return True, "Nem normativ EU jogszabaly, tervezet vagy esetjogi tetel"
     return False, ""

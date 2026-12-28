@@ -38,6 +38,8 @@ STATUS_LABELS = {
     "UPCOMING": "TERVEZETT (Jövőbeni ülés)",
     "DRAFT": "TERVEZET – Egyeztetés alatt",
     "ENACTED": "KIHIRDETVE",
+    "JUDGMENT": "BÍRÓSÁGI ÍTÉLET / VÉGZÉS",
+    "PROCEEDING": "FOLYAMATBAN LÉVŐ ELJÁRÁS",
 }
 
 HIGHLIGHTS_PROMPT = (
@@ -91,7 +93,7 @@ async def process_single_document(client: genai.Client, sem: asyncio.Semaphore, 
                 if not collected:
                     raw_doc["_failed"] = True
                     return None
-            if not collected.is_relevant and raw_doc.get("stage") not in ("COMPLETED", "UPCOMING"):
+            if not collected.is_relevant and raw_doc.get("stage") not in ("COMPLETED", "UPCOMING", "JUDGMENT", "PROCEEDING"):
                 logger.info("Kiszurve (%s): %s", collected.document_id, collected.exclusion_reason)
                 return None
             collected.source_url = raw_doc["url"]
@@ -104,6 +106,8 @@ async def process_single_document(client: genai.Client, sem: asyncio.Semaphore, 
                 cls_dump["status"] = "LEZAJLOTT"
             elif raw_doc.get("stage") == "UPCOMING":
                 cls_dump["status"] = "UPCOMING"
+            elif raw_doc.get("stage") in ("JUDGMENT", "PROCEEDING"):
+                cls_dump["status"] = raw_doc["stage"]
 
             haystack = f"{collected.title} {analyzed.summary} {' '.join(classified.tags)}".lower()
             hits = [kw for kw in watchlist if kw in haystack]

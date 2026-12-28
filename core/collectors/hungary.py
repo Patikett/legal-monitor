@@ -127,15 +127,24 @@ def _priority_rank(item: dict) -> int:
     return 4
 
 def parse_kozlony_toc(toc_text: str, year: int) -> list[dict]:
+    issuer_pat = r"(?:Korm\.|MNB|AB|ME|OGY|[A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű]{2,6})(?:\s+[A-ZÁÉÍÓÖŐÚÜŰ]{2,6})?"
     act_re = re.compile(
         rf"^\s*((?:{year}\.\s*évi\s+[IVXLCDM]+\.\s*törvény|"
-        rf"\d+/{year}\.\s*\([IVX]+\.\s*\d+\.\)\s*(?:Korm\.|MNB|AB|ME|OGY|[A-Za-zÁÉÍÓÖŐÚÜŰáéíóöőúüű]{{2,6}})\s*(?:rendelet|határozat|utasítás)).*)$"
+        rf"\d+/{year}\.\s*\([IVX]+\.\s*\d+\.\)\s*{issuer_pat}\s*(?:rendelet|határozat|utasítás)).*)$"
     )
-    items, current_section, current = [], "Általános", None
-    for raw_line in toc_text.splitlines():
-        line = SPACED_HEADER_RE.sub("", " ".join(raw_line.split())).strip()
-        if not line:
+    inline_split_re = re.compile(
+        rf"(?<!szóló)(?<!az)(?<!a)\s+(?=\d+/{year}\.\s*\([IVX]+\.\s*\d+\.\)\s*{issuer_pat}\s*"
+        rf"(?:rendelet|határozat|utasítás)(?!\s+(?:módosításáról|kiegészítéséről|egyes))\s+[A-ZÁÉÍÓÖŐÚÜŰ])"
+    )
+    expanded_lines = []
+    for rl in toc_text.splitlines():
+        cleaned = SPACED_HEADER_RE.sub("", " ".join(rl.split())).strip()
+        if not cleaned:
             continue
+        expanded_lines.extend(p.strip() for p in inline_split_re.split(cleaned) if p.strip())
+
+    items, current_section, current = [], "Általános", None
+    for line in expanded_lines:
         if BODY_START_RE.match(line):
             break
         matched_sec = next((s for s in SECTION_HEADERS if s.lower() in line.lower() and len(line) <= len(s) + 22), None)
@@ -149,7 +158,11 @@ def parse_kozlony_toc(toc_text: str, year: int) -> list[dict]:
             if current:
                 items.append(current)
             title = re.sub(r"\s+\d{3,5}$", "", m.group(1)).strip()
-            id_m = re.match(rf"^({year}\.\s*évi\s+[IVXLCDM]+\.\s*törvény|\d+/{year}\.\s*\([IVX]+\.\s*\d+\.\)\s*[^\s]+\s*(?:rendelet|határozat|utasítás))", title)
+            id_m = re.match(
+                rf"^({year}\.\s*évi\s+[IVXLCDM]+\.\s*törvény|"
+                rf"\d+/{year}\.\s*\([IVX]+\.\s*\d+\.\)\s*{issuer_pat}\s*(?:rendelet|határozat|utasítás))",
+                title,
+            )
             current = {"act_id": id_m.group(1) if id_m else title[:35], "section": current_section, "title": title}
         elif current and not re.match(r"^(MAGYAR KÖZLÖNY|HIVATALOS ÉRTESÍTŐ|\d+\s*$)", line, re.I) and len(current["title"]) < 260:
             cont = re.sub(r"\s+\d{3,5}$", "", line).strip()
@@ -194,19 +207,35 @@ def _extract_issue_metadata(first_page: str, fallback_title: str) -> tuple[str, 
     return issue_label, date_str, parse_hu_date(date_str), is_supp
 
 def _find_act_excerpt(body_pages: list[str], act_id: str) -> str:
+    full_body = "\n".join(body_pages)
     tokens = act_id.split()
     exact_pat = re.compile(r"(?<!\d)" + r"\s+".join(re.escape(t) for t in tokens), re.I)
-    for bp in body_pages:
-        m_pos = exact_pat.search(bp)
-        if m_pos:
-            return " ".join(bp[m_pos.start():m_pos.start() + 1400].split())
-    short_id = " ".join(tokens[:3]) if "törvény" in act_id.lower() else tokens[0]
-    fallback_pat = re.compile(rf"(?<!\d){re.escape(short_id)}", re.I)
-    for bp in body_pages:
-        m_pos = fallback_pat.search(bp)
-        if m_pos:
-            return " ".join(bp[m_pos.start():m_pos.start() + 1400].split())
-    return ""
+    m_pos = exact_pat.search(full_body)
+    if not m_pos:
+        short_id = " ".join(tokens[:3]) if "törvény" in act_id.lower() else tokens[0]
+        fallback_pat = re.compile(rf"(?<!\d){re.escape(short_id)}", re.I)
+        m_pos = fallback_pat.search(full_body)
+    if not m_pos:
+        return ""
+
+    start = m_pos.start()
+    slice_text = full_body[start:min(len(full_body), start + 15000)]
+    end_m = re.search(
+        r"\bs\.\s*k\.,|\n\s*(?:A\s+Kormány|Az\s+Országgyűlés|A\s+Magyar\s+Nemzeti\s+Bank)\s+\d+/\d{4}\.",
+        slice_text[80:],
+        re.I,
+    )
+    act_body = slice_text[:80 + end_m.start()] if end_m else slice_text
+    head = " ".join(act_body[:1050].split())
+    if re.search(r"lép\s+hatályba|hatályba\s+lép|hatálybalépés", head, re.I):
+        return head
+
+    flat_body = " ".join(act_body.split())
+    eff_m = re.search(r"lép\s+hatályba|hatályba\s+lép", flat_body, re.I)
+    if eff_m:
+        eff_ctx = flat_body[max(0, eff_m.start() - 160):min(len(flat_body), eff_m.end() + 30)].strip()
+        return f"{head}\nHatálybalépési rendelkezés: {eff_ctx}"
+    return head
 
 def _extract_kozlony_pdf(client: httpx.Client, issue_url: str, fallback_title: str, year: int, since_date: datetime) -> tuple[str, str, str, list[dict]]:
     try:
